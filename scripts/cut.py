@@ -163,6 +163,17 @@ def game_offset(video, s0, e0, src, cam_box):
         import cv2, numpy as np
     except ImportError:
         return None
+++ def game_offset(video, s0, e0, src, cam_box):
+    """Pick the x offset of the 1080-wide game crop that avoids static overlays (viewer counters,
+    alerts, chat boxes) and the webcam. Static = pixels that barely change across sampled frames
+    but carry edges (text/graphics)."""
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        print("WARNING: OpenCV not available, skipping game_offset optimization", file=sys.stderr)
+        return None
+
     sw, sh = src
     gw = even(sw * GAME_H / sh)
     if gw <= W:

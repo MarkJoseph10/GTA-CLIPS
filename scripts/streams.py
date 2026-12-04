@@ -83,6 +83,10 @@ def twitch(query):
     except Exception as e:
         print(f"twitch failed: {e}", file=sys.stderr)
         return []
+++     except Exception as e:
+        print(f"twitch Helix failed: {e}; falling back to keyless GQL", file=sys.stderr)
+        return twitch_nokey()
+
     now = time.time(); out = []
     for x in s.get("data", []):
         try:

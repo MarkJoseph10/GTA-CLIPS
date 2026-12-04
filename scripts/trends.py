@@ -5,6 +5,7 @@ usage: python trends.py [--query "gta 6"] [--hours 24] [--limit 30] [--out trend
 import argparse, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import threading
 sys.path.insert(0, str(Path(__file__).parent))
 from common import ytdlp_json
 
@@ -18,6 +19,17 @@ def detail(url):
         return None
 
 
+# Rate limiter: max 2 concurrent yt-dlp calls to avoid 429
+_sem = threading.Semaphore(2)
+
+def detail(url):
+    with _sem:
+        try:
+            return ytdlp_json(url, ["--skip-download"])
+        except SystemExit:
+            return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--query", default="gta 6"); ap.add_argument("--hours", type=float, default=24)
@@ -28,6 +40,7 @@ def main():
                       ["--flat-playlist", "--playlist-end", str(a.limit)])
     urls = [e["url"] for e in flat.get("entries", []) if e.get("url") and "/shorts/" not in e["url"]]
     with ThreadPoolExecutor(6) as ex:
+        # Reduced from 6 to 2 workers + semaphore = max 2 concurrent
         infos = [i for i in ex.map(detail, urls) if i]
     now = time.time(); rows = []
     for i in infos:

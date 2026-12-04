@@ -41,6 +41,43 @@ def tr(t, text):
     except Exception as e:  # network / rate limit: keep original rather than crash the whole batch
         print(f"warning: translate failed ({e}); keeping original text", file=sys.stderr)
         return text
+++ # Translation cache to avoid re-translating and survive rate limits
+_TRANSLATION_CACHE = {}
+_CACHE_FILE = Path("translations_cache.json")
+if _CACHE_FILE.exists():
+    try:
+        import json
+        _TRANSLATION_CACHE = json.loads(_CACHE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+
+def _save_cache():
+    try:
+        import json
+        _CACHE_FILE.write_text(json.dumps(_TRANSLATION_CACHE, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+def tr(t, text):
+    text = (text or "").strip()
+    if not text:
+        return ""
+    key = f"{t.target}:{text}"
+    if key in _TRANSLATION_CACHE:
+        return _TRANSLATION_CACHE[key]
+    for attempt in range(3):
+        try:
+            result = (t.translate(text) or text).strip()
+            _TRANSLATION_CACHE[key] = result
+            _save_cache()
+            return result
+        except Exception as e:
+            if attempt == 2:
+                print(f"warning: translate failed after 3 attempts ({e}); keeping original text", file=sys.stderr)
+                return text
+            import time
+            time.sleep(2 ** attempt)  # 1s, 2s, 4s
+    return text
 
 
 def sentences(words):

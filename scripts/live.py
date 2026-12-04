@@ -180,6 +180,24 @@ class Recorder:
             if f.name not in names:  # in-progress segment: end unknown, treat as open-ended
                 done.append((f, t, float("inf"), f.stat().st_mtime, False))
         return done
+++    def segments(self):
+        """[(path, start, end, mtime, complete)] with cumulative timeline starts (seconds since recording began).
+        Also warns about gaps between segments."""
+        done, t = [], 0.0
+        if self.csv.exists():
+            for ln in self.csv.read_text(errors="ignore").splitlines():
+                p = ln.split(",")
+                if len(p) >= 3 and (self.ld / p[0]).exists():
+                    dur = float(p[2]) - float(p[1])
+                    f = self.ld / p[0]
+                    if done and t - done[-1][2] > 5.0:
+                        print(f"WARNING: Segment gap of {t - done[-1][2]:.1f}s at {t:.1f}s", flush=True)
+                    done.append((f, t, t + dur, f.stat().st_mtime, True)); t += dur
+        names = {s[0].name for s in done}
+        for f in sorted(self.ld.glob("seg_*.ts")):
+            if f.name not in names:  # in-progress segment: end unknown, treat as open-ended
+                done.append((f, t, float("inf"), f.stat().st_mtime, False))
+        return done
 
 
 def cut(rec, wall, before, after, lag, out):

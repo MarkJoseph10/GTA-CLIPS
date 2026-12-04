@@ -1,5 +1,6 @@
 """Shared helpers: paths, tool lookup, yt-dlp and ffmpeg wrappers."""
 import hashlib, json, os, re, shutil, subprocess, sys
+import time
 from pathlib import Path
 
 ROOT = Path(os.environ.get("CLIP_DESK_HOME", Path.cwd()))
@@ -13,13 +14,20 @@ def tool(name):
     return p
 
 
-def run(cmd, check=True, capture=False):
-    r = subprocess.run(cmd, check=False, text=True, encoding="utf-8", errors="replace",
-                       stdout=subprocess.PIPE if capture else None, stderr=subprocess.PIPE if capture else None)
-    if check and r.returncode != 0:
-        msg = (r.stderr or "")[-1500:] if capture else ""
-        sys.exit(f"command failed ({r.returncode}): {' '.join(map(str, cmd))[:200]}\n{msg}")
-    return r
+def run(cmd, check=True, capture=False, retries=0, backoff=2):
+    """Run a command with optional retries and exponential backoff."""
+    last_err = None
+    for attempt in range(retries + 1):
+        r = subprocess.run(cmd, check=False, text=True, encoding="utf-8", errors="replace",
+                           stdout=subprocess.PIPE if capture else None, stderr=subprocess.PIPE if capture else None)
+        if not check or r.returncode == 0:
+            return r
+        last_err = r
+        if attempt < retries:
+            time.sleep(backoff ** attempt)
+    # All retries exhausted
+    msg = (last_err.stderr or "")[-1500:] if capture else ""
+    sys.exit(f"command failed after {retries + 1} attempt(s) ({last_err.returncode}): {' '.join(map(str, cmd))[:200]}\n{msg}")
 
 
 def ytdlp_base():
